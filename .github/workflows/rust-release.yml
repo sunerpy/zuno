@@ -15,6 +15,8 @@ on:
       - "rust-v*.*.*"
 
 env:
+  CODEX_BAZEL_GCS_BUCKET: ${{ secrets.CODEX_BAZEL_GCS_BUCKET }}
+  CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER }}
   CODEX_REPO_ROOT: ${{ github.workspace }}
 
 # The launcher uses this per-tag group as the migration boundary. Keep shared
@@ -25,13 +27,19 @@ concurrency:
 
 jobs:
   tag-check:
+    outputs:
+      build-systems: >-
+        ${{ github.repository == 'openai/codex' && github.ref_protected &&
+            vars.CODEX_BAZEL_RELEASES == 'true' &&
+            secrets.CODEX_BAZEL_GCS_BUCKET != '' && secrets.CODEX_BAZEL_GCS_WORKLOAD_IDENTITY_PROVIDER != '' &&
+            '["cargo","bazel"]' || '["cargo"]' }}
     if: github.repository == 'openai/codex'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
       - name: Validate tag matches Cargo.toml version
         shell: bash
         run: |
@@ -60,8 +68,6 @@ jobs:
   build:
     needs: tag-check
     name: Build - ${{ matrix.runner }} - ${{ matrix.target }} - ${{ matrix.bundle }} - ${{ matrix.build-system }}
-    # Parallel Bazel artifacts are advisory while Cargo remains the release path.
-    continue-on-error: ${{ matrix.build-system == 'bazel' }}
     runs-on: ${{ matrix.runner }}
     environment:
       name: bazel
@@ -85,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build-system: [cargo, bazel]
+        build-system: ${{ fromJSON(needs.tag-check.outputs.build-systems) }}
         target:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
@@ -184,7 +190,7 @@ jobs:
           sudo apt-get update -y
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends binutils pkg-config libcap-dev
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+        uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
         with:
           targets: ${{ matrix.build-system == 'cargo' && matrix.target || '' }}
 
@@ -210,6 +216,7 @@ jobs:
         name: Install musl build tools
         env:
           TARGET: ${{ matrix.target }}
+          CODEX_MUSL_RELEASE_LINK_FLAGS: "1"
         run: bash "${GITHUB_WORKSPACE}/.github/scripts/install-musl-build-tools.sh"
 
       - if: ${{ matrix.build-system == 'cargo' && contains(matrix.target, 'linux') }}
@@ -279,8 +286,6 @@ jobs:
       - name: Build Bazel release binaries and symbols
         if: ${{ matrix.build-system == 'bazel' }}
         uses: ./.github/actions/build-bazel-release
-        env:
-          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         with:
           target: ${{ matrix.target }}
           bundle: ${{ matrix.bundle }}
@@ -328,7 +333,6 @@ jobs:
         shell: bash
         env:
           APP_TARGET: ${{ matrix.target }}
-          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
@@ -338,7 +342,7 @@ jobs:
             x86_64-unknown-linux-gnu) prefix=linux_x86_64 ;;
             *) exit 1 ;;
           esac
-          python3 .github/scripts/run_bazel_with_buildbuddy.py build --config=release \
+          python3 .github/scripts/run_bazel.py build --config=release \
             //codex-rs/voice-host:codex-voice-host //third_party/voice:native_runtime
           source="bazel-bin/third_party/voice/native_runtime_${prefix}"
           output="${RUNNER_TEMP}/signed-voice/${APP_TARGET}"
@@ -580,6 +584,7 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -607,13 +612,12 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           PREFIX: ${{ matrix.prefix }}
-          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         run: |
           set -euo pipefail
           # Release tags bump Cargo.toml without rewriting the workspace lockfile.
           # Refresh workspace versions before Bazel reads the Cargo dependency graph.
           (cd codex-rs && cargo update --workspace)
-          python3 .github/scripts/run_bazel_with_buildbuddy.py build --config=release \
+          python3 .github/scripts/run_bazel.py build --config=release \
             --macos_minimum_os=14.0 //codex-rs/voice-host:codex-voice-host //third_party/voice:native_runtime
           runtime="bazel-bin/third_party/voice/native_runtime_${PREFIX}"
           PYTHONPATH=third_party/voice python3 - "$runtime" "$TARGET" <<'PY'
@@ -635,10 +639,9 @@ jobs:
           if-no-files-found: error
 
   sign-macos-binaries:
-    needs: [build, build-macos-voice]
+    needs: [tag-check, build, build-macos-voice]
     if: ${{ always() && needs.build.result == 'success' && needs.build-macos-voice.result == 'success' }}
     name: Sign macOS binaries - ${{ matrix.target }} - ${{ matrix.bundle }} - ${{ matrix.build-system }}
-    continue-on-error: ${{ matrix.build-system == 'bazel' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
@@ -654,7 +657,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build-system: [cargo, bazel]
+        build-system: ${{ fromJSON(needs.tag-check.outputs.build-systems) }}
         target:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
@@ -709,6 +712,10 @@ jobs:
           key-name: ${{ secrets.AKV_CODESIGN_KEY_NAME }}
           key-version: ${{ secrets.AKV_CODESIGN_KEY_VERSION || '' }}
           certificate-sha256: ${{ secrets.AKV_CODESIGN_CERTIFICATE_SHA256 || '' }}
+          signer-service-enabled: ${{ vars.CODEX_PUBLIC_MACOS_SIGNER_SERVICE_ENABLED || 'false' }}
+          signer-service-endpoint: ${{ vars.CODEX_PUBLIC_MACOS_SIGNER_SERVICE_ENDPOINT }}
+          signer-service-purpose: ${{ vars.CODEX_PUBLIC_MACOS_SIGNER_SERVICE_PURPOSE }}
+          signer-service-key-id: ${{ vars.CODEX_PUBLIC_MACOS_SIGNER_SERVICE_KEY_ID }}
 
       - name: Sign and notarize macOS binaries
         shell: bash
@@ -882,9 +889,8 @@ jobs:
           if-no-files-found: warn
 
   package-macos:
-    needs: sign-macos-binaries
+    needs: [tag-check, sign-macos-binaries]
     name: Package macOS artifacts - ${{ matrix.target }} - ${{ matrix.bundle }} - ${{ matrix.build-system }}
-    continue-on-error: ${{ matrix.build-system == 'bazel' }}
     runs-on: macos-15-xlarge
     timeout-minutes: 45
     permissions:
@@ -899,7 +905,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build-system: [cargo, bazel]
+        build-system: ${{ fromJSON(needs.tag-check.outputs.build-systems) }}
         target:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
@@ -1170,9 +1176,8 @@ jobs:
           if-no-files-found: error
 
   sign-macos-dmg:
-    needs: package-macos
+    needs: [tag-check, package-macos]
     name: Sign macOS DMG - ${{ matrix.target }} - ${{ matrix.build-system }}
-    continue-on-error: ${{ matrix.build-system == 'bazel' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
@@ -1188,7 +1193,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build-system: [cargo, bazel]
+        build-system: ${{ fromJSON(needs.tag-check.outputs.build-systems) }}
         target:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
@@ -1223,6 +1228,10 @@ jobs:
           key-name: ${{ secrets.AKV_CODESIGN_KEY_NAME }}
           key-version: ${{ secrets.AKV_CODESIGN_KEY_VERSION || '' }}
           certificate-sha256: ${{ secrets.AKV_CODESIGN_CERTIFICATE_SHA256 || '' }}
+          signer-service-enabled: ${{ vars.CODEX_PUBLIC_MACOS_SIGNER_SERVICE_ENABLED || 'false' }}
+          signer-service-endpoint: ${{ vars.CODEX_PUBLIC_MACOS_SIGNER_SERVICE_ENDPOINT }}
+          signer-service-purpose: ${{ vars.CODEX_PUBLIC_MACOS_SIGNER_SERVICE_PURPOSE }}
+          signer-service-key-id: ${{ vars.CODEX_PUBLIC_MACOS_SIGNER_SERVICE_KEY_ID }}
 
       - name: Sign, notarize, and staple macOS DMG
         shell: bash
@@ -1274,10 +1283,10 @@ jobs:
 
   finalize-macos:
     needs:
+      - tag-check
       - package-macos
       - sign-macos-dmg
     name: Verify macOS artifacts - ${{ matrix.target }} - ${{ matrix.bundle }} - ${{ matrix.build-system }}
-    continue-on-error: ${{ matrix.build-system == 'bazel' }}
     runs-on: macos-15-xlarge
     timeout-minutes: 30
     permissions:
@@ -1292,7 +1301,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build-system: [cargo, bazel]
+        build-system: ${{ fromJSON(needs.tag-check.outputs.build-systems) }}
         target:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
@@ -1540,17 +1549,24 @@ jobs:
   # Keep provisioned packages separate from the legacy CLI/npm/installer layout.
   # Desktop consumes the versioned codex-provisioned manifest from this release.
   provisioned-macos-candidate:
-    needs: finalize-macos
+    needs: [tag-check, finalize-macos]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/rust-v') && vars.CODEX_PROVISIONED_MACOS_CANDIDATE == 'true'
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/rust-release-provisioned-macos.yml
+    with:
+      build-systems: ${{ needs.tag-check.outputs.build-systems }}
     secrets: inherit
 
   build-windows:
+    permissions:
+      contents: read
+      id-token: write
     needs: tag-check
     uses: ./.github/workflows/rust-release-windows.yml
+    with:
+      build-systems: ${{ needs.tag-check.outputs.build-systems }}
     secrets: inherit
 
   argument-comment-lint-release-assets:
@@ -1776,39 +1792,7 @@ jobs:
           RELEASE_NOTES: ${{ steps.release_notes.outputs.path }}
           MAKE_LATEST: ${{ steps.release_name.outputs.make_latest }}
           PRERELEASE: ${{ steps.release_name.outputs.prerelease }}
-        run: |
-          set -euo pipefail
-
-          # Look up this tag, including drafts, without listing release history.
-          # API errors must fail the step rather than look like an absent release.
-          # shellcheck disable=SC2016
-          exists="$(gh api graphql \
-            -f query='query($owner:String!,$repo:String!,$tag:String!){repository(owner:$owner,name:$repo){release(tagName:$tag){databaseId}}}' \
-            -f owner="$GITHUB_REPOSITORY_OWNER" \
-            -f repo="${GITHUB_REPOSITORY#*/}" \
-            -f tag="$GITHUB_REF_NAME" \
-            --jq '.data.repository.release != null')"
-          release_args=(
-            --repo "$GITHUB_REPOSITORY"
-            --title "$RELEASE_NAME"
-            --notes-file "$RELEASE_NOTES"
-            --prerelease="$PRERELEASE"
-          )
-          if [[ "$exists" == false ]]; then
-            # Prereleases must be created directly to keep prereleased events.
-            draft=true
-            if [[ "$PRERELEASE" == true ]]; then
-              draft=false
-            fi
-            gh release create "$GITHUB_REF_NAME" "${release_args[@]}" \
-              --draft="$draft" --verify-tag --latest=false
-          fi
-
-          mapfile -d '' assets < <(find dist -type f -print0 | sort -z)
-          gh release upload "$GITHUB_REF_NAME" "${assets[@]}" \
-            --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit "$GITHUB_REF_NAME" "${release_args[@]}" \
-            --draft=false --latest="$MAKE_LATEST"
+        run: bash .github/scripts/publish-github-release.sh
 
   publish-r2-assets:
     name: publish-r2-assets

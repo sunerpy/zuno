@@ -5,7 +5,8 @@
 //! standalone binary has no siblings, so the host is compiled in and reached through
 //! the arg0 trick: `zuno` links itself as `codex-code-mode-host` inside the per-session
 //! alias directory and registers that path as the host program. Spawning the alias
-//! lands in [`dispatch_if_requested`], which runs the host over stdio.
+//! lands in [`dispatch_if_requested`], which serves the host's gRPC protocol on the
+//! transport the parent requests with `--listen` (core uses `grpc+stdio://`).
 //!
 //! This module only exists on the musl targets that the dependency table in
 //! `Cargo.toml` selects; a cargo feature would violate the workspace manifest policy.
@@ -39,6 +40,26 @@ pub fn dispatch_if_requested() {
 }
 
 fn run_host() -> anyhow::Result<()> {
+    // Accept the stand-alone host's `--listen` flag (core launches the host with
+    // `--listen grpc+stdio://`, also its default); refuse anything else, such as the
+    // UI plugin helper mode, instead of silently serving the wrong protocol.
+    let mut listen = codex_code_mode_host::DEFAULT_LISTEN_URL.to_string();
+    let mut args = std::env::args_os().skip(1).map(|arg| {
+        arg.into_string()
+            .map_err(|arg| anyhow::anyhow!("non-UTF-8 argument {arg:?}"))
+    });
+    while let Some(arg) = args.next().transpose()? {
+        if arg == "--listen" {
+            listen = args
+                .next()
+                .transpose()?
+                .ok_or_else(|| anyhow::anyhow!("--listen requires a URL"))?;
+        } else if let Some(url) = arg.strip_prefix("--listen=") {
+            listen = url.to_string();
+        } else {
+            anyhow::bail!("unsupported argument for the embedded code-mode host: {arg}");
+        }
+    }
     // Mirror the stand-alone host binary: INFO logs on stderr, which the parent
     // forwards into its own tracing output.
     let _ = tracing_subscriber::fmt()
@@ -49,7 +70,7 @@ fn run_host() -> anyhow::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(codex_code_mode_host::run_stdio())
+    runtime.block_on(codex_code_mode_host::run_main(&listen))
 }
 
 /// Register an alias of this executable as the code-mode host program.

@@ -149,6 +149,9 @@ pub(crate) async fn run(
     .context("failed to initialize ACP execution environments")?;
 
     zuno_acp::serve_in_process_stdio(InProcessClientStartArgs {
+        // The ACP bridge does not answer managed command checkpoints yet, so the
+        // App Server rejects commands that require a fresh human decision.
+        required_human_approval: false,
         arg0_paths,
         config: Arc::new(config),
         cli_overrides,

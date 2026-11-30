@@ -1,4 +1,4 @@
-use codex_code_mode::ProcessOwnedCodeModeSessionProvider;
+use codex_core::ProcessOwnedGrpcCodeModeSessionProvider;
 use pretty_assertions::assert_eq;
 use serde_json::Value as JsonValue;
 use serde_json::json;
@@ -60,7 +60,7 @@ spec:
         WorkflowDefinition::parse(source, WorkflowFormat::Yaml, "test://process-v8").unwrap(),
     );
     let engine = V8WorkflowEngine::new(
-        Arc::new(ProcessOwnedCodeModeSessionProvider::with_host_program(
+        Arc::new(ProcessOwnedGrpcCodeModeSessionProvider::with_host_program(
             program,
         )),
         Arc::new(EchoHost),

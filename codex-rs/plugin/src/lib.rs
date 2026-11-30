@@ -16,6 +16,7 @@ pub use agent_backend::PLUGIN_AGENT_BACKENDS_API_VERSION;
 pub use agent_backend::PluginAgentBackendCommand;
 pub use agent_backend::PluginAgentBackendDeclaration;
 pub use agent_backend::PluginAgentBackendKind;
+pub use bundled_hooks::bundled_hook_app_connector_id;
 pub use bundled_hooks::is_allowlisted_bundled_cleanup_hook;
 use codex_config::HookEventsToml;
 use codex_utils_absolute_path::AbsolutePathBuf;

@@ -12,8 +12,10 @@ use crate::WorkflowRunId;
 use crate::WorkflowStartRequest;
 use crate::WorkflowStopReason;
 use codex_code_mode::CellId;
+use codex_code_mode::CodeModeOutputTruncation;
 use codex_code_mode::CodeModeSession;
 use codex_code_mode::CodeModeSessionCellExecutionLimits;
+use codex_code_mode::CodeModeSessionOptions;
 use codex_code_mode::CodeModeSessionProvider;
 use codex_code_mode::ExecuteRequest;
 use codex_code_mode::FunctionCallOutputContentItem;
@@ -163,11 +165,17 @@ impl WorkflowEngineProvider for V8WorkflowEngine {
                 routes,
                 agents_started: Arc::clone(&agents_started),
             });
+            // The script result is parsed as JSON data, not shown to a model, so the
+            // host must return it untruncated even where Core defaults to Server mode.
             let session = self
                 .sessions
-                .create_session_with_limits(CodeModeSessionCellExecutionLimits {
-                    max_yield_time_ms: limits.max_wall_time_ms,
-                    max_heap_size_bytes: heap_limit,
+                .create_session_with_options(CodeModeSessionOptions {
+                    cell_execution_limits: CodeModeSessionCellExecutionLimits {
+                        max_yield_time_ms: limits.max_wall_time_ms,
+                        max_heap_size_bytes: heap_limit,
+                    },
+                    output_truncation: CodeModeOutputTruncation::Client,
+                    ..self.sessions.default_session_options()
                 })
                 .await
                 .map_err(engine_error)?;

@@ -13,8 +13,10 @@ use codex_protocol::config_types::WindowsSandboxLevel;
 use codex_protocol::models::PermissionProfile;
 use codex_protocol::sandbox::effective_windows_sandbox_type;
 use codex_sandboxing::SandboxCommand;
-use codex_sandboxing::SandboxDirectSpawnTransformRequest;
+use codex_sandboxing::SandboxExecutables;
 use codex_sandboxing::SandboxManager;
+use codex_sandboxing::SandboxNetwork;
+use codex_sandboxing::SandboxSelection;
 use codex_sandboxing::SandboxTransformRequest;
 use codex_sandboxing::SandboxType;
 use codex_sandboxing::SandboxablePreference;
@@ -369,51 +371,39 @@ pub(crate) fn prepare_external_process_command(
         );
     }
     let cwd_uri = PathUri::from_abs_path(cwd);
-    let request = manager
-        .transform_for_direct_spawn(SandboxDirectSpawnTransformRequest {
-            workspace_roots: &sandbox.workspace_roots,
-            windows_sandbox_proxy_settings_mode:
-                codex_sandboxing::WindowsSandboxProxySettingsMode::Preserve,
-            transform: SandboxTransformRequest {
-                command: SandboxCommand {
-                    program: executable.as_os_str().to_owned(),
-                    args,
-                    cwd: cwd_uri.clone(),
-                    env: environment,
-                    managed_network: None,
-                    additional_permissions: None,
-                },
-                permissions: &permission_profile,
-                sandbox: sandbox_type,
-                enforce_managed_network: false,
-                environment_id: None,
-                network: None,
-                sandbox_policy_cwd: &cwd_uri,
-                sandbox_exe: if cfg!(windows) {
-                    sandbox.codex_self_exe.as_deref()
-                } else {
-                    sandbox.codex_linux_sandbox_exe.as_deref()
-                },
-                use_legacy_landlock: sandbox.use_legacy_landlock,
-                windows_sandbox_level: sandbox.windows_sandbox_level,
+    let workspace_roots = sandbox
+        .workspace_roots
+        .iter()
+        .map(PathUri::from_abs_path)
+        .collect::<Vec<_>>();
+    let launcher = if cfg!(windows) {
+        sandbox.codex_self_exe.as_deref()
+    } else {
+        sandbox.codex_linux_sandbox_exe.as_deref()
+    };
+    let command = manager
+        .transform(SandboxTransformRequest {
+            command: SandboxCommand {
+                program: executable.as_os_str().to_owned(),
+                args,
+                cwd: cwd_uri.clone(),
+                env: environment,
+                managed_network: None,
+                additional_permissions: None,
             },
+            permissions: &permission_profile,
+            workspace_roots: Some(&workspace_roots),
+            selection: SandboxSelection::Explicit(sandbox_type),
+            network: SandboxNetwork::default(),
+            sandbox_policy_cwd: &cwd_uri,
+            executables: SandboxExecutables::Launcher(launcher),
+            use_legacy_landlock: sandbox.use_legacy_landlock,
+            windows_sandbox_level: sandbox.windows_sandbox_level,
         })
-        .map_err(|_| process_sandbox_error(backend))?;
-    let (program, args) = request
-        .command
-        .split_first()
+        .ok()
+        .and_then(|wrapped| wrapped.into_direct_command().ok())
         .ok_or_else(|| process_sandbox_error(backend))?;
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .current_dir(cwd.as_path())
-        .env_clear()
-        .envs(request.env);
-    #[cfg(unix)]
-    if let Some(arg0) = request.arg0 {
-        command.arg0(arg0);
-    }
-    Ok(command)
+    Ok(Command::from(command))
 }
 
 #[cfg(windows)]

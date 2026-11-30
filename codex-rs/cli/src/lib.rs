@@ -7,7 +7,10 @@ pub(crate) mod debug_sandbox;
 ))]
 pub mod embedded_code_mode_host;
 mod exit_status;
+mod git_credential;
 pub(crate) mod login;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod shared_sandbox_launcher;
 
 use clap::Args;
 use clap::Parser;
@@ -16,9 +19,11 @@ use codex_utils_cli::CliConfigOverrides;
 use codex_utils_cli::ProfileV2Name;
 use std::path::PathBuf;
 
-pub use debug_sandbox::run_command_under_landlock;
+pub use debug_sandbox::run_command_under_linux_sandbox;
 pub use debug_sandbox::run_command_under_seatbelt;
 pub use debug_sandbox::run_command_under_windows_sandbox;
+pub use git_credential::GitCredentialArgs;
+pub use git_credential::run_git_credential;
 pub use login::read_access_token_from_stdin;
 pub use login::read_api_key_from_stdin;
 pub use login::run_login_status;
@@ -111,7 +116,11 @@ fn parse_absolute_path(raw: &str) -> Result<AbsolutePathBuf, String> {
 }
 
 #[derive(Debug, Parser)]
-pub struct LandlockCommand {
+pub struct LinuxSandboxCommand {
+    /// Route outbound TCP through the managed SOCKS proxy.
+    #[arg(long)]
+    pub transparent_tcp: bool,
+
     #[command(flatten)]
     pub sandbox_state: SandboxStateArgs,
 

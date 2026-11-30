@@ -135,6 +135,9 @@ Within protocol 1 the bridge tracks the schema additions clients rely on:
   reading client frames and projecting notifications, so several sessions can
   have prompts pending at once and `session/cancel` still arrives. (Waiting
   inline used to deadlock the bridge: the answer frame was never read.)
+- The bridge does not advertise `requiredHumanApproval` yet, so a command that a
+  managed `requirements.toml` rule marks `prompt-user` (a fresh one-time human
+  decision) is rejected in ACP sessions instead of prompting; use the TUI for it.
 
 Zuno-specific capabilities continue to evolve behind explicit protocol
 metadata. An ACP SDK package version alone does not opt a connection into an

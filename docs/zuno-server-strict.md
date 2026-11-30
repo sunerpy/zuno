@@ -44,7 +44,7 @@ and the checksum manifest from the `rusty-v8-v<version>` release of
 file names and checks the manifest against `third_party/v8/`):
 
 ```sh
-rustup target add x86_64-unknown-linux-musl
+rustup target add --toolchain 1.99.1 x86_64-unknown-linux-musl
 cd codex-rs
 RUSTY_V8_ARCHIVE=/path/to/librusty_v8_ptrcomp_sandbox_release_x86_64-unknown-linux-musl.a.gz \
 RUSTY_V8_SRC_BINDING_PATH=/path/to/src_binding_ptrcomp_sandbox_release_x86_64-unknown-linux-musl.rs \
@@ -92,7 +92,11 @@ What can still skip the prompt is only what the operator wrote down: an
 them on a host where every command must be reviewed.
 
 `zuno exec` is headless and always runs with `approval_policy = "never"`; strict
-mode applies to the interactive TUI, `zuno app-server`, and `zuno acp`.
+mode applies to the interactive TUI, `zuno app-server`, and `zuno acp`. This
+includes `zuno exec --remote` against a strict `zuno app-server`: its turns
+request `never`, and the App Server keeps a turn's approval policy for the
+thread's later turns, so resuming a TUI or ACP thread that way also stops
+strict review for that thread until a client sets `untrusted` again.
 
 ## Smoke test
 

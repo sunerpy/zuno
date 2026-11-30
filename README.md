@@ -42,16 +42,16 @@ The Rust workspace is under `codex-rs`. Use the pinned toolchain and the
 repository's `just` commands:
 
 ```sh
-rustup toolchain install 1.95.0
+rustup toolchain install 1.99.1
 cd codex-rs
-rustup run 1.95.0 cargo build -p codex-cli --bin zuno
+rustup run 1.99.1 cargo build -p codex-cli --bin zuno
 target/debug/zuno --help
 ```
 
 The final command path may also be exercised directly from the workspace:
 
 ```sh
-rustup run 1.95.0 cargo run -p codex-cli --bin zuno -- --help
+rustup run 1.99.1 cargo run -p codex-cli --bin zuno -- --help
 ```
 
 Create a local platform package with the Zuno entrypoint and Codex-derived

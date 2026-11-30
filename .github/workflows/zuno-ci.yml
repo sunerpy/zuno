@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: "3.12"
       - uses: ./.github/actions/setup-ci
-      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
         with:
           components: clippy,rustfmt
       - name: Install actionlint
@@ -166,10 +166,12 @@ jobs:
         # override or the inert `image-default`, size override or the inert
         # `size-default`, job label) so GitHub routes each expansion to the
         # runner CodeBuild created for it. `smoke: layout` marks a cross-built
-        # target the runner cannot execute. Linux builds use xlarge (72 GB): the
-        # 15 GB large instances OOM-kill the LTO compile of codex_tui even at
-        # four jobs. The Mac fleet and the Windows containers only offer large,
-        # so their parallelism is capped instead.
+        # target the runner cannot execute. Linux and Windows builds use xlarge
+        # (72 GB): the 15 GB large instances OOM-kill the LTO compile of
+        # codex_tui even at four jobs on Linux, and since 0.172 the parallel LTO
+        # compiles of codex_app_server and codex_tui exhaust the Windows large
+        # containers at two jobs. The Mac fleet only offers large, so its
+        # parallelism is capped instead.
         include:
           - project: zuno-runner
             image: image-default
@@ -204,15 +206,15 @@ jobs:
             smoke: native
           - project: zuno-runner-windows
             image: image-default
-            size: size-default
-            jobs: "2"
+            size: instance-size:xlarge
+            jobs: "8"
             target: x86_64-pc-windows-msvc
             os: windows
             smoke: native
           - project: zuno-runner-windows
             image: image-default
-            size: size-default
-            jobs: "2"
+            size: instance-size:xlarge
+            jobs: "8"
             target: aarch64-pc-windows-msvc
             os: windows
             smoke: layout
@@ -248,7 +250,7 @@ jobs:
           hash -r
           python3 --version
       - uses: ./.github/actions/setup-ci
-      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
         with:
           targets: ${{ matrix.target }}
       # The CodeBuild Windows image carries a Chocolatey Rust (1.84, GNU
@@ -449,7 +451,7 @@ jobs:
         with:
           python-version: "3.13"
       - uses: ./.github/actions/setup-ci
-      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      - uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
         with:
           targets: x86_64-unknown-linux-musl
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2

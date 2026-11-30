@@ -40,7 +40,6 @@ forking (48 columns):
 
 › draft while loading
 
-
 ---
 multiline (48 columns):
 
@@ -51,11 +50,10 @@ multiline (48 columns):
 › first startup line
   second startup line
 
-
 ---
 narrow (18 columns):
 
-  >_ Zuno (v0.166…
+  >_ Zuno (v0.172…
      loading
 
 
