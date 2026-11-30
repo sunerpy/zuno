@@ -354,12 +354,26 @@ jobs:
           elif [[ "$PLATFORM" == windows ]]; then
             binaries+=(--bin codex-command-runner --bin codex-windows-sandbox-setup)
           fi
-          cargo build --locked --release --target "$TARGET" "${binaries[@]}"
+          # Two parallel LTO compiles of codex-app-server and codex-tui run the
+          # 15 GB Windows containers out of LLVM memory. A whole-build --jobs 1
+          # would not fit the timeout, so retry a failed Windows pass once with
+          # one job; it keeps every crate the parallel pass already finished.
+          release_build() {
+            if cargo build --locked --release --target "$TARGET" "$@"; then
+              return 0
+            fi
+            if [[ "$PLATFORM" != windows ]]; then
+              return 1
+            fi
+            echo "::warning::Parallel release build failed on ${TARGET}; retrying with one job"
+            cargo build --locked --release --target "$TARGET" --jobs 1 "$@"
+          }
+          release_build "${binaries[@]}"
           # The standalone executor links nearly everything zuno links, and linking
           # both at once ran the 15 GB Windows containers out of memory. The second
           # pass selects the same packages, so it reuses the first pass's artifacts
           # and only links codex-exec-server.
-          cargo build --locked --release --target "$TARGET" "${binaries[@]}" --bin codex-exec-server
+          release_build "${binaries[@]}" --bin codex-exec-server
       - name: Build canonical Zuno package archives
         shell: bash
         env:
