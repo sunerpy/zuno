@@ -166,10 +166,12 @@ jobs:
         # override or the inert `image-default`, size override or the inert
         # `size-default`, job label) so GitHub routes each expansion to the
         # runner CodeBuild created for it. `smoke: layout` marks a cross-built
-        # target the runner cannot execute. Linux builds use xlarge (72 GB): the
-        # 15 GB large instances OOM-kill the LTO compile of codex_tui even at
-        # four jobs. The Mac fleet and the Windows containers only offer large,
-        # so their parallelism is capped instead.
+        # target the runner cannot execute. Linux and Windows builds use xlarge
+        # (72 GB): the 15 GB large instances OOM-kill the LTO compile of
+        # codex_tui even at four jobs on Linux, and since 0.172 the parallel LTO
+        # compiles of codex_app_server and codex_tui exhaust the Windows large
+        # containers at two jobs. The Mac fleet only offers large, so its
+        # parallelism is capped instead.
         include:
           - project: zuno-runner
             image: image-default
@@ -204,15 +206,15 @@ jobs:
             smoke: native
           - project: zuno-runner-windows
             image: image-default
-            size: size-default
-            jobs: "2"
+            size: instance-size:xlarge
+            jobs: "8"
             target: x86_64-pc-windows-msvc
             os: windows
             smoke: native
           - project: zuno-runner-windows
             image: image-default
-            size: size-default
-            jobs: "2"
+            size: instance-size:xlarge
+            jobs: "8"
             target: aarch64-pc-windows-msvc
             os: windows
             smoke: layout
@@ -354,26 +356,12 @@ jobs:
           elif [[ "$PLATFORM" == windows ]]; then
             binaries+=(--bin codex-command-runner --bin codex-windows-sandbox-setup)
           fi
-          # Two parallel LTO compiles of codex-app-server and codex-tui run the
-          # 15 GB Windows containers out of LLVM memory. A whole-build --jobs 1
-          # would not fit the timeout, so retry a failed Windows pass once with
-          # one job; it keeps every crate the parallel pass already finished.
-          release_build() {
-            if cargo build --locked --release --target "$TARGET" "$@"; then
-              return 0
-            fi
-            if [[ "$PLATFORM" != windows ]]; then
-              return 1
-            fi
-            echo "::warning::Parallel release build failed on ${TARGET}; retrying with one job"
-            cargo build --locked --release --target "$TARGET" --jobs 1 "$@"
-          }
-          release_build "${binaries[@]}"
+          cargo build --locked --release --target "$TARGET" "${binaries[@]}"
           # The standalone executor links nearly everything zuno links, and linking
           # both at once ran the 15 GB Windows containers out of memory. The second
           # pass selects the same packages, so it reuses the first pass's artifacts
           # and only links codex-exec-server.
-          release_build "${binaries[@]}" --bin codex-exec-server
+          cargo build --locked --release --target "$TARGET" "${binaries[@]}" --bin codex-exec-server
       - name: Build canonical Zuno package archives
         shell: bash
         env:
