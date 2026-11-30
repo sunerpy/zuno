@@ -220,21 +220,33 @@ fn provider_binding(config: &Config) -> Result<JsonValue, String> {
         .as_object_mut()
         .ok_or_else(|| "model provider binding is not an object".to_string())?;
 
-    // Bind the provider route and auth mechanism without persisting credentials,
-    // header values, query values, or command arguments. Credential rotation is
-    // deliberately not a workflow configuration change.
+    redact_provider_secrets(object);
+
+    Ok(json!({
+        "id": config.model_provider_id,
+        "definition": provider,
+    }))
+}
+
+/// Bind the provider route and auth mechanism without persisting credentials,
+/// header values, query values, or command arguments. Credential rotation is
+/// deliberately not a workflow configuration change.
+fn redact_provider_secrets(object: &mut JsonMap<String, JsonValue>) {
     redact_optional_value(object, "experimental_bearer_token");
     redact_map_values(object, "query_params");
     redact_map_values(object, "http_headers");
     redact_argument_values(object.get_mut("auth"));
     if let Some(aws) = object.get_mut("aws").and_then(JsonValue::as_object_mut) {
         redact_argument_values(aws.get_mut("auth_refresh"));
+        redact_argument_values(aws.get_mut("credential_export"));
     }
-
-    Ok(json!({
-        "id": config.model_provider_id,
-        "definition": provider,
-    }))
+    // `gateway_oauth` is untagged; only its credential-export form carries arguments.
+    if let Some(gateway) = object
+        .get_mut("gateway_oauth")
+        .and_then(JsonValue::as_object_mut)
+    {
+        redact_argument_values(gateway.get_mut("credential_export"));
+    }
 }
 
 fn redact_optional_value(object: &mut JsonMap<String, JsonValue>, field: &str) {
@@ -294,10 +306,14 @@ fn canonical_json(value: &JsonValue) -> JsonValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use codex_model_provider_info::CredentialExportConfig;
+    use codex_model_provider_info::GatewayOAuthConfig;
+    use codex_model_provider_info::GatewayOAuthDelivery;
     use codex_plugin::PluginAgentBackendDeclaration;
     use codex_plugin::PluginAgentBackendKind;
     use codex_utils_absolute_path::AbsolutePathBuf;
     use codex_utils_plugins::PluginIdentity;
+    use std::num::NonZeroU64;
 
     #[test]
     fn binding_set_round_trip_is_key_order_independent() {
@@ -320,25 +336,40 @@ mod tests {
 
     #[test]
     fn secret_bearing_provider_values_are_not_retained() {
+        let gateway_oauth = serde_json::to_value(GatewayOAuthConfig::Export {
+            credential_export: CredentialExportConfig {
+                command: "gateway-token".to_string(),
+                args: vec!["--token".into(), "secret".into()],
+                timeout_ms: NonZeroU64::new(1_000).expect("non-zero timeout"),
+            },
+            delivery: GatewayOAuthDelivery::default(),
+        })
+        .expect("gateway oauth json");
         let mut provider = json!({
             "experimental_bearer_token": "secret",
             "query_params": {"token": "secret"},
             "http_headers": {"Authorization": "secret"},
             "auth": {"args": ["--token", "secret"]},
-            "aws": {"auth_refresh": {"args": ["secret"]}}
+            "gateway_oauth": gateway_oauth,
+            "aws": {
+                "auth_refresh": {"args": ["secret"]},
+                "credential_export": {"command": "aws-export", "args": ["secret"]}
+            }
         });
-        let object = provider.as_object_mut().expect("object");
-        redact_optional_value(object, "experimental_bearer_token");
-        redact_map_values(object, "query_params");
-        redact_map_values(object, "http_headers");
-        redact_argument_values(object.get_mut("auth"));
-        let aws = object["aws"].as_object_mut().expect("aws");
-        redact_argument_values(aws.get_mut("auth_refresh"));
+        redact_provider_secrets(provider.as_object_mut().expect("object"));
 
         let serialized = serde_json::to_string(&provider).expect("json");
         assert!(!serialized.contains("secret"));
         assert_eq!(provider["experimental_bearer_token"], true);
         assert_eq!(provider["auth"]["args"]["redactedCount"], 2);
+        assert_eq!(
+            provider["gateway_oauth"]["credential_export"]["args"]["redactedCount"],
+            2
+        );
+        assert_eq!(
+            provider["aws"]["credential_export"]["args"]["redactedCount"],
+            1
+        );
     }
 
     #[test]

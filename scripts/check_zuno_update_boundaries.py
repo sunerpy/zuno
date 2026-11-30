@@ -75,8 +75,9 @@ def main() -> int:
         (daemon, "pub async fn set_remote_control("),
         (daemon, "pub async fn run_pid_update_loop("),
         (daemon, "pub async fn update("),
-        # The TUI auto-start and recovery paths start or restart the daemon here.
-        (launch, "pub async fn start_with_features("),
+        # The TUI auto-start and recovery paths start or restart the daemon here;
+        # start_with_features only delegates to the classified variant (below).
+        (launch, "pub async fn start_with_features_classified("),
         (launch, "pub async fn restart_with_features("),
     ]:
         body = function_body(path, signature)
@@ -96,6 +97,39 @@ def main() -> int:
         )
         if disabled < 0 or disabled > mutation:
             raise SystemExit(f"{signature} does not fail closed before daemon mutation")
+    start = function_body(launch, "pub async fn start_with_features(")
+    if "start_with_features_classified(" not in start or any(
+        token in start
+        for token in ["ensure_supported_platform()?", "Daemon::from_environment()?"]
+    ):
+        raise SystemExit(
+            "pub async fn start_with_features( must only delegate to the guarded "
+            "start_with_features_classified"
+        )
+    # Strict approval mode is upstream's retired "untrusted" policy; a replay must
+    # not bring back the rejections Zuno removed from config and App Server startup.
+    for path in [
+        "codex-rs/core/src/config/mod.rs",
+        "codex-rs/app-server/src/lib.rs",
+        "codex-rs/app-server/src/config_manager.rs",
+        "codex-rs/app-server/src/config_manager_service.rs",
+    ]:
+        for needle in [
+            "UnsupportedUntrustedApprovalPolicyError",
+            "is_unsupported_untrusted_approval_policy_error",
+            "is no longer supported; remove this setting",
+        ]:
+            if needle in text(path):
+                raise SystemExit(f"{path} rejects strict approval mode again: {needle}")
+    require(
+        "codex-rs/utils/cli/src/approval_mode_cli_arg.rs",
+        "ApprovalModeCliArg::Untrusted => AskForApproval::UnlessTrusted",
+    )
+    # Upstream makes `agents` auto-start the managed daemon; Zuno keeps it embedded.
+    reject(
+        "codex-rs/tui/src/startup_orchestration.rs",
+        "(cli.agents_overview || config.features.enabled(Feature::DaemonAutoStart))",
+    )
     features = text("codex-rs/features/src/lib.rs")
     auto_start = features.split("id: Feature::DaemonAutoStart,", 1)[1].split("},", 1)[0]
     if "default_enabled: false" not in auto_start:
@@ -213,6 +247,20 @@ def main() -> int:
 
     zuno_ci = ".github/workflows/zuno-ci.yml"
     require(zuno_ci, "name: zuno/pr-gate")
+    # dtolnay/rust-toolchain installs the cross targets on the toolchain it pins,
+    # while cargo in codex-rs runs the rust-toolchain.toml channel; keep them equal
+    # so an upstream toolchain bump fails here instead of in the package jobs.
+    channel = re.search(
+        r'^channel = "([^"]+)"$', text("codex-rs/rust-toolchain.toml"), re.M
+    ).group(1)
+    for workflow in [zuno_ci, ".github/workflows/zuno-upstream-sync.yml"]:
+        for pinned in re.findall(
+            r"dtolnay/rust-toolchain@[0-9a-f]{40} # (\S+)", text(workflow)
+        ):
+            if pinned != channel:
+                raise SystemExit(
+                    f"{workflow} pins Rust {pinned}, but codex-rs/rust-toolchain.toml uses {channel}"
+                )
     # Every Zuno workflow job runs on a CodeBuild-hosted runner (projects
     # zuno-runner / zuno-runner-windows / zuno-runner-macos) so the gate,
     # promotion and watcher consume no GitHub-hosted runner minutes. Each job's

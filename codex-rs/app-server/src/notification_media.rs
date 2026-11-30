@@ -66,6 +66,7 @@ pub(crate) fn without_notification_media(notification: ServerNotification) -> Se
         | ServerNotification::ThreadReverted(_)
         | ServerNotification::SkillsChanged(_)
         | ServerNotification::ThreadNameUpdated(_)
+        | ServerNotification::ThreadSectionChanged(_)
         | ServerNotification::ThreadAttachmentUpdated(_)
         | ServerNotification::ThreadGoalUpdated(_)
         | ServerNotification::ThreadPredictionUpdated(_)
@@ -139,6 +140,7 @@ pub(crate) fn without_notification_media(notification: ServerNotification) -> Se
         | ServerNotification::WindowsSandboxSetupCompleted(_)
         | ServerNotification::WorkflowRunUpdated(_)
         | ServerNotification::AccountLoginCompleted(_)
+        | ServerNotification::ThreadSearchPartial(_)
         | ServerNotification::GatewayOAuthChanged(_) => notification,
     }
 }

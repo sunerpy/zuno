@@ -147,6 +147,14 @@ pub(super) async fn handle_app_server_event(
         AppServerEvent::Lagged { skipped } => {
             tracing::warn!(skipped, "ACP App Server event stream lagged");
         }
+        // Native Cloud reply streams only; the thread keeps running, so the
+        // bridge stays up and later notifications still settle the turn.
+        AppServerEvent::ThreadStreamDisconnected(error) => {
+            tracing::warn!(?error, "ACP App Server thread stream disconnected");
+        }
+        AppServerEvent::ThreadStreamReconnected(thread_id) => {
+            tracing::info!(%thread_id, "ACP App Server thread stream reconnected");
+        }
         AppServerEvent::Disconnected { message } => {
             tracing::warn!(%message, "ACP App Server disconnected");
             return Err(AcpBridgeError::AppServerClosed);

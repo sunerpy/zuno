@@ -162,6 +162,7 @@ zuno_paths = [
 shared_upstream_paths = [
   "codex-rs/core/src/config/mod.rs",
   "codex-rs/app-server/src/lib.rs",
+  "codex-rs/app-server/src/config_manager.rs",
   "codex-rs/app-server/src/config_manager_service.rs",
   "codex-rs/utils/cli/src/approval_mode_cli_arg.rs",
   "codex-rs/protocol/src/protocol.rs",
@@ -208,5 +209,5 @@ contracts = [
   "zuno-vX.Y.Z builds, smokes, attests, hashes, and publishes canonical Zuno packages for six OS/architecture targets. Five are executed on the packaging runner (x86_64-apple-darwin is cross-built on Apple silicon and executed under Rosetta 2); aarch64-pc-windows-msvc is cross-built on x86_64 Windows, verified by archive layout and PE machine type only, and its smoke report records executed = false.",
   "A merged same-repository upstream-sync/* pull request is promoted automatically from its sealed PR-gate bytes; every other promotion is an explicit dispatch.",
   "All inherited Codex installers, daemon updaters, and tag publishers fail closed in the independent Zuno repository.",
-  "Interactive launches stay on the embedded app server: daemon_auto_start is off by default, and the TUI auto-start and recovery entrypoints (start_with_features, restart_with_features) fail closed like every other managed daemon mutation.",
+  "Interactive launches stay on the embedded app server: daemon_auto_start is off by default, and the TUI auto-start and recovery entrypoints (start_with_features, which only delegates to start_with_features_classified, and restart_with_features) fail closed like every other managed daemon mutation.",
 ]

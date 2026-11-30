@@ -2,7 +2,7 @@
 source: cli/tests/doctor_enterprise_network.rs
 expression: stdout
 ---
-Zuno Doctor v0.166.0
+Zuno Doctor v0.172.0
 
 Notes
    [XX] config       config could not be loaded - Fix the reported config error, then rerun zuno doctor.

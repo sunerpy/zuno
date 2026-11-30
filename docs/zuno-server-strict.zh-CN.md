@@ -33,7 +33,7 @@ glibc 版本影响，包括 `FROM scratch` 容器。拷到 `PATH` 下任意位�
 列出了确切文件名，并用 `third_party/v8/` 里的可信清单校验）：
 
 ```sh
-rustup target add x86_64-unknown-linux-musl
+rustup target add --toolchain 1.99.1 x86_64-unknown-linux-musl
 cd codex-rs
 RUSTY_V8_ARCHIVE=/path/to/librusty_v8_ptrcomp_sandbox_release_x86_64-unknown-linux-musl.a.gz \
 RUSTY_V8_SRC_BINDING_PATH=/path/to/src_binding_ptrcomp_sandbox_release_x86_64-unknown-linux-musl.rs \
@@ -74,7 +74,10 @@ zuno --profile server-strict
 命令都审批的主机上不要添加它们。
 
 `zuno exec` 是无头模式，始终以 `approval_policy = "never"` 运行；严格模式作用于交互式
-TUI、`zuno app-server` 与 `zuno acp`。
+TUI、`zuno app-server` 与 `zuno acp`。对严格模式的 `zuno app-server` 使用 `zuno exec --remote`
+也是如此：它的 turn 请求 `never`，而 App Server 会把一个 turn 的审批策略沿用到该线程之后的
+turn，所以用这种方式恢复 TUI 或 ACP 的线程，会让这个线程不再严格审批，直到有客户端重新设为
+`untrusted`。
 
 ## 冒烟测试
 
