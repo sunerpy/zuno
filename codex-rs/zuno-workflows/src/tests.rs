@@ -217,7 +217,7 @@ impl codex_code_mode::CodeModeSession for FakeV8Session {
                             cell_id: codex_code_mode::CellId::new("cell-1".to_string()),
                             content_items: vec![
                                 codex_code_mode::FunctionCallOutputContentItem::InputText {
-                                    text: serde_json::to_string(&value).unwrap(),
+                                    text: serde_json::to_string(&value.into_json()).unwrap(),
                                 },
                             ],
                             error_text: None,

@@ -155,6 +155,11 @@ pub(super) async fn handle_app_server_event(
         AppServerEvent::ThreadStreamReconnected(thread_id) => {
             tracing::info!(%thread_id, "ACP App Server thread stream reconnected");
         }
+        // Cloud account inventory hints; an ACP session follows only its own
+        // thread's notifications, so there is nothing to project.
+        AppServerEvent::CloudInventoryChanged(_) => {
+            tracing::debug!("ACP App Server cloud inventory changed");
+        }
         AppServerEvent::Disconnected { message } => {
             tracing::warn!(%message, "ACP App Server disconnected");
             return Err(AcpBridgeError::AppServerClosed);

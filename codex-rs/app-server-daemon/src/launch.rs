@@ -26,14 +26,23 @@ pub async fn start_with_features_classified(
     let _ = features;
     return Err(crate::zuno_managed_daemon_disabled().into());
     #[allow(unreachable_code)]
-    ensure_supported_platform()?;
+    ensure_supported_platform().map_err(StartError::at("preflight"))?;
     #[cfg(windows)]
-    crate::backend::windows::ensure_not_elevated()?;
-    let mut daemon = Daemon::from_environment()?;
+    crate::backend::windows::ensure_not_elevated().map_err(StartError::at("preflight"))?;
+    let mut daemon = Daemon::from_environment().map_err(StartError::at("environment"))?;
     daemon.log_diagnostics = true;
-    let _operation_lock = daemon.acquire_operation_lock().await?;
-    let selected = daemon.current_installation()?;
-    let mut overrides = selected.load_settings().await?.feature_overrides;
+    let _operation_lock = daemon
+        .acquire_operation_lock()
+        .await
+        .map_err(StartError::at("operation_lock"))?;
+    let selected = daemon
+        .current_installation()
+        .map_err(StartError::at("select_installation"))?;
+    let mut overrides = selected
+        .load_settings()
+        .await
+        .map_err(StartError::at("load_settings"))?
+        .feature_overrides;
     overrides.extend(features.clone());
     Box::pin(selected.start(&overrides)).await
 }

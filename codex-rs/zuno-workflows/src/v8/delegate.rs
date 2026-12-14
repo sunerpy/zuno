@@ -9,6 +9,7 @@ use codex_code_mode::CellId;
 use codex_code_mode::CodeModeNestedToolCall;
 use codex_code_mode::CodeModeSessionDelegate;
 use codex_code_mode::CodeModeToolKind;
+use codex_code_mode::CodeModeToolResult;
 use codex_code_mode::NotificationFuture;
 use codex_code_mode::ToolDefinition;
 use codex_code_mode::ToolInvocationFuture;
@@ -61,6 +62,7 @@ impl CodeModeSessionDelegate for V8WorkflowDelegate {
                             cancellation,
                         )
                         .await
+                        .map(CodeModeToolResult::from)
                         .map_err(|error| error.to_string());
                     return result;
                 }
@@ -88,6 +90,7 @@ impl CodeModeSessionDelegate for V8WorkflowDelegate {
                     cancellation,
                 )
                 .await
+                .map(CodeModeToolResult::from)
                 .map_err(|error| error.to_string())
         })
     }
@@ -211,6 +214,7 @@ pub(super) fn host_tools() -> Vec<ToolDefinition> {
         input_schema: Some(input_schema),
         input_schema_max_bytes: None,
         output_schema: None,
+        signature: None,
     })
     .collect()
 }
