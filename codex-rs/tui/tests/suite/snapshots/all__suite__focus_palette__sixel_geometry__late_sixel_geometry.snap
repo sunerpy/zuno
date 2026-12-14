@@ -1,0 +1,7 @@
+---
+source: tui/tests/suite/sixel_geometry_tests.rs
+assertion_line: 74
+expression: "terminal.screen_contents().lines().filter(|line|\nline.contains(\"palette-draft\") ||\nline.contains(\"PNG ·\")).map(str::trim_end).collect::<Vec<_>>().join(\"\\n\")"
+---
+  >_ Zuno (v0.177.4)                                                           │ PNG · 32 × 24
+› palette-draft                                                                │

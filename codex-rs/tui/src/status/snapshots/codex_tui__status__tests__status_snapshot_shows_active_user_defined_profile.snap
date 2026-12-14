@@ -2,16 +2,14 @@
 source: tui/src/status/tests.rs
 expression: sanitized
 ---
-/status
-
-  >_ Zuno (v0.172.0)
+  >_ Zuno (v0.177.4)
 
   Visit https://chatgpt.com/settings/usage for up-to-date
   information on rate limits and credits
 
   Model:           gpt-5.1-codex-max (reasoning none, summaries auto)
   Directory:       [[workspace]]
-  Permissions:     Profile locked (read-only, Ask for approval)
+  Permissions:     Profile locked (Ask for approval)
   Agents.md:       <none>
 
   Token usage:     0 total  (0 input + 0 output)

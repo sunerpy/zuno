@@ -93,6 +93,7 @@ pub(crate) async fn run(
         ),
         bootstrap_config.config_layer_stack.requirements_toml(),
         /*enable_codex_api_key_env*/ false,
+        /*resolution*/ None,
     )
     .await
     .context("failed to initialize ACP cloud configuration authentication")?;

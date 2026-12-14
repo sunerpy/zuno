@@ -3,9 +3,9 @@ project = "zuno"
 strategy = "codex-source-fork"
 
 [baseline]
-release_tag = "rust-v0.172.0"
-release_commit = "3d86e43b075adeba2193ec5c22ac92f55afd82e6"
-release_tree = "82eb586eff8b4d378eafc4fec640605ef7d6dbf1"
+release_tag = "rust-v0.177.4"
+release_commit = "50c90d2e9294930c2a5ee77eb106498f1e2a096e"
+release_tree = "bfa3392f43b5b6cc4ccec17303bf4f75d3798107"
 observed_main_commit = "a8964cb1bad67bc26a826fb07d1bef99c6a3f008"
 observed_at = "2026-09-15T07:07:46Z"
 
