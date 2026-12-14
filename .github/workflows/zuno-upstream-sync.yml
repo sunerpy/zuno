@@ -337,7 +337,9 @@ jobs:
             --worktree "${CANDIDATE}" \
             --source "${SOURCE_SHA}" \
             --message "chore(upstream): merge Codex ${TARGET_VERSION} into Zuno"
-          git -C "${CANDIDATE}" show --stat --format='%H %P%n%s' HEAD | head -n 40
+          # sed reads to EOF: `head` would exit early and, under pipefail, the
+          # SIGPIPE git gets on a large release fails the step (exit 141).
+          git -C "${CANDIDATE}" show --stat --format='%H %P%n%s' HEAD | sed -n '1,40p'
           echo "candidate_commit=$(git -C "${CANDIDATE}" rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
 
       # Pushes, pull requests and merges made with the default GITHUB_TOKEN do
