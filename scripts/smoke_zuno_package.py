@@ -20,6 +20,11 @@ PE_MACHINES = {"x86_64": 0x8664, "aarch64": 0xAA64}
 MACHO_CPUTYPES = {"x86_64": 0x01000007, "aarch64": 0x0100000C}
 ELF_MACHINES = {"x86_64": 0x3E, "aarch64": 0xB7}
 
+# ELF constants read by has_packed_relative_relocations.
+PT_DYNAMIC = 2
+DT_NULL = 0
+DT_RELR = 36
+
 
 def binary_machine(path: Path) -> str:
     """Return ``<format>:<machine>`` for a PE, Mach-O or ELF executable."""
@@ -47,6 +52,40 @@ def binary_machine(path: Path) -> str:
         if magic in (b"\xca\xfe\xba\xbe",):
             return "macho:universal"
     raise RuntimeError(f"{path.name}: not a PE, ELF or Mach-O executable")
+
+
+def has_packed_relative_relocations(path: Path) -> bool:
+    """Whether an ELF64 executable's dynamic segment carries DT_RELR.
+
+    Linking with ``-z pack-relative-relocs`` moves the relative relocations
+    into ``.relr.dyn`` and records it as DT_RELR. A linker that does not support
+    the option only warns, so the packaged bytes are the evidence.
+    """
+    with path.open("rb") as stream:
+        header = stream.read(64)
+        if header[:4] != b"\x7fELF":
+            raise RuntimeError(f"{path.name}: not an ELF executable")
+        if header[4] != 2:
+            raise RuntimeError(f"{path.name}: only ELF64 executables are supported")
+        order = "little" if header[5] == 1 else "big"
+        phoff = int.from_bytes(header[32:40], order)
+        phentsize = int.from_bytes(header[54:56], order)
+        phnum = int.from_bytes(header[56:58], order)
+        for index in range(phnum):
+            stream.seek(phoff + index * phentsize)
+            program_header = stream.read(phentsize)
+            if int.from_bytes(program_header[0:4], order) != PT_DYNAMIC:
+                continue
+            stream.seek(int.from_bytes(program_header[8:16], order))
+            dynamic = stream.read(int.from_bytes(program_header[32:40], order))
+            for start in range(0, len(dynamic) - 15, 16):
+                tag = int.from_bytes(dynamic[start : start + 8], order, signed=True)
+                if tag == DT_NULL:
+                    break
+                if tag == DT_RELR:
+                    return True
+            return False
+    return False
 
 
 def expected_machine(target: str) -> str:
@@ -93,6 +132,15 @@ def main() -> int:
             "verify the archive layout and the machine type of every executable "
             "without running anything; for a target this host cannot execute "
             "(the report says so instead of claiming a native smoke)"
+        ),
+    )
+    parser.add_argument(
+        "--require-relr",
+        action="store_true",
+        help=(
+            "fail unless every executable this build links for a Linux package (zuno, "
+            "codex-code-mode-host, codex-exec-server, bwrap) carries DT_RELR; the bundled "
+            "ripgrep is a prebuilt download and is not checked"
         ),
     )
     args = parser.parse_args()
@@ -154,6 +202,18 @@ def main() -> int:
                     f"{path.relative_to(root)} is built for {machine}, expected {wanted} for {args.target}"
                 )
 
+        relr_verified = []
+        if args.require_relr:
+            if not is_linux:
+                raise RuntimeError("--require-relr applies to Linux packages only")
+            for path in (binary, host, exec_server, root / "codex-resources/bwrap"):
+                name = str(path.relative_to(root))
+                if not has_packed_relative_relocations(path):
+                    raise RuntimeError(
+                        f"{name} has no DT_RELR: it was not linked with -z pack-relative-relocs"
+                    )
+                relr_verified.append(name)
+
         if args.layout_only:
             report = {
                 "archive": str(args.archive),
@@ -169,6 +229,7 @@ def main() -> int:
                 "managedDaemonBlocked": None,
                 "companionExecutableChecks": [],
                 "binaryMachines": machines,
+                "relrVerified": relr_verified,
                 "requiredFiles": [str(path.relative_to(root)) for path in required],
             }
             args.report.parent.mkdir(parents=True, exist_ok=True)
@@ -311,6 +372,7 @@ def main() -> int:
             "executed": True,
             "executionNote": args.execution_note,
             "binaryMachines": machines,
+            "relrVerified": relr_verified,
             "nativeAcp": True,
             "automaticUpdateBlocked": True,
             "companionExecutableChecks": companion_checks,
