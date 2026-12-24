@@ -187,6 +187,11 @@ jobs:
             target: aarch64-unknown-linux-gnu
             os: linux
             smoke: native
+            # The Linux packages carry DT_RELR, which ld.so loads only from
+            # glibc 2.36 on. This Amazon Linux 2023 image has glibc 2.34, so the
+            # package and sandbox smokes execute the binaries in this Debian
+            # image (glibc 2.41) on the same runner instead.
+            exec_image: public.ecr.aws/docker/library/python:3.13-slim
           - project: zuno-runner-macos
             image: image-default
             size: size-default
@@ -353,6 +358,19 @@ jobs:
           binaries=(--bin zuno --bin codex-code-mode-host)
           if [[ "$PLATFORM" == linux ]]; then
             binaries+=(--bin bwrap)
+            # Pack the relative relocations into .relr.dyn (DT_RELR). The
+            # executables are BIND_NOW PIEs, so ld.so applies the whole table
+            # before main; the packed form is a small fraction of the RELA one.
+            # The x86_64 toolchain already links with its bundled rust-lld, but
+            # the aarch64 one uses the image's GNU ld, which ignores the option
+            # on aarch64, so both legs select rust-lld explicitly. The flags are
+            # appended to any target RUSTFLAGS already set and apply to this
+            # step only; the package smoke rejects an executable without DT_RELR.
+            gcc_ld="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/gcc-ld"
+            test -x "${gcc_ld}/ld.lld"
+            rustflags_var="CARGO_TARGET_$(tr '[:lower:]-' '[:upper:]_' <<<"$TARGET")_RUSTFLAGS"
+            export "${rustflags_var}=${!rustflags_var:+${!rustflags_var} }-C link-arg=-fuse-ld=lld -C link-arg=-B${gcc_ld} -C link-arg=-Wl,-z,pack-relative-relocs"
+            echo "${rustflags_var}=${!rustflags_var}"
           elif [[ "$PLATFORM" == windows ]]; then
             binaries+=(--bin codex-command-runner --bin codex-windows-sandbox-setup)
           fi
@@ -379,9 +397,20 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           SMOKE: ${{ matrix.smoke }}
+          PLATFORM: ${{ matrix.os }}
+          EXEC_IMAGE: ${{ matrix.exec_image }}
         run: |
           set -euo pipefail
           extra=()
+          runner=(python3)
+          if [[ "$PLATFORM" == linux ]]; then
+            extra+=(--require-relr)
+          fi
+          if [[ -n "$EXEC_IMAGE" ]]; then
+            # The runner's glibc cannot load DT_RELR binaries (see the matrix).
+            runner=(docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:${PWD}" -w "$PWD" "$EXEC_IMAGE" python3)
+            extra+=(--execution-note "executed in ${EXEC_IMAGE} for glibc >= 2.36")
+          fi
           if [[ "$SMOKE" == layout ]]; then
             # Cross-built for an architecture this runner cannot execute: verify
             # the archive layout and the machine type of every binary instead.
@@ -394,7 +423,7 @@ jobs:
           fi
           # macOS ships bash 3.2, where "${extra[@]}" on an empty array trips
           # `set -u`; the `+` expansion form is safe there.
-          python3 scripts/smoke_zuno_package.py \
+          "${runner[@]}" scripts/smoke_zuno_package.py \
             --archive "codex-rs/dist/${TARGET}/zuno-package-${TARGET}.tar.gz" \
             --target "$TARGET" \
             --report "codex-rs/dist/${TARGET}/smoke-${TARGET}.json" \
@@ -405,12 +434,27 @@ jobs:
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
+          EXEC_IMAGE: ${{ matrix.exec_image }}
           ZUNO_SANDBOX_E2E_HELPER: ${{ env.CARGO_TARGET_DIR }}/${{ matrix.target }}/release/zuno
-        run: >-
-          cargo test --locked --target "$TARGET"
-          -p codex-agent-extension
-          one_shot::claude_code::tests::workspace_profile_confines_the_external_process_on_linux
-          -- --ignored --exact
+          E2E_TEST: one_shot::claude_code::tests::workspace_profile_confines_the_external_process_on_linux
+        run: |
+          set -euo pipefail
+          if [[ -z "$EXEC_IMAGE" ]]; then
+            cargo test --locked --target "$TARGET" -p codex-agent-extension "$E2E_TEST" -- --ignored --exact
+            exit 0
+          fi
+          # The packaged helper needs glibc >= 2.36 (see the matrix): build the
+          # test on the runner and run it next to the helper in the newer image.
+          # The sandbox creates namespaces, so that container is privileged.
+          test_binary="$(
+            cargo test --locked --target "$TARGET" -p codex-agent-extension --lib --no-run --message-format=json \
+              | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .target.name == "codex_agent_extension") | .executable'
+          )"
+          test -x "$test_binary"
+          docker run --rm --privileged \
+            -e ZUNO_SANDBOX_E2E_HELPER -e RUST_MIN_STACK \
+            -v "${CARGO_TARGET_DIR}:${CARGO_TARGET_DIR}:ro" \
+            "$EXEC_IMAGE" "$test_binary" "$E2E_TEST" --ignored --exact
       - name: Attest candidate archives
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
