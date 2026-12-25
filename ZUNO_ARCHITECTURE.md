@@ -241,7 +241,10 @@ reserved Apple silicon fleet, all in us-east-2. On a PR
 head, six target jobs build the Zuno entrypoint and companion package once, run
 package-layout and native ACP smoke, emit GitHub provenance attestations, and
 seal all archives and checksums to the exact PR head, tree, workflow run, and
-attempt. Two targets are cross-built: `x86_64-apple-darwin` on the Apple silicon
+attempt. The Linux gnu packages are linked with packed relative relocations
+(`-z pack-relative-relocs`, checked as DT_RELR by the smoke), so they need
+glibc 2.36 or newer; the aarch64 leg runs on Amazon Linux 2023 (glibc 2.34) and
+therefore executes its smokes in a glibc 2.41 container. Two targets are cross-built: `x86_64-apple-darwin` on the Apple silicon
 fleet, where its smoke still executes under Rosetta 2, and
 `aarch64-pc-windows-msvc` on x86_64 Windows, which CodeBuild cannot execute, so
 that package is verified by layout and PE machine type only and its smoke
