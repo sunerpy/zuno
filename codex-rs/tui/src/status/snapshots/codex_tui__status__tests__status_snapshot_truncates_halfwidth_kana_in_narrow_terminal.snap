@@ -2,7 +2,7 @@
 source: tui/src/status/tests.rs
 expression: sanitized
 ---
-  >_ Zuno (v0.177.4)
+  >_ Zuno (v0.180.0)
 
   Visit https://chatgpt.com/settings/usage
   for up-to-date

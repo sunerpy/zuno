@@ -426,24 +426,14 @@ fn prepare_windows_sandbox_command(
     let mut inner_command = Vec::with_capacity(1 + args.len());
     inner_command.push(executable.to_owned());
     inner_command.extend(args);
-    let use_elevated =
-        codex_sandboxing::windows_sandbox_uses_elevated_backend(sandbox.windows_sandbox_level);
-    let overrides = if use_elevated {
-        codex_sandboxing::resolve_windows_elevated_filesystem_overrides(
-            SandboxType::WindowsRestrictedToken,
-            permission_profile,
-            cwd,
-            use_elevated,
-            &environment,
-        )
-    } else {
-        codex_sandboxing::resolve_windows_restricted_token_filesystem_overrides(
-            SandboxType::WindowsRestrictedToken,
-            permission_profile,
-            cwd,
-            sandbox.windows_sandbox_level,
-        )
-    }
+    // Same resolver as the core Windows sandbox transform, using the child's environment.
+    let overrides = codex_sandboxing::WindowsSandboxFilesystemOverrides::resolve(
+        SandboxType::WindowsRestrictedToken,
+        permission_profile,
+        cwd,
+        sandbox.windows_sandbox_level,
+        &environment,
+    )
     .map_err(|_| process_sandbox_error(backend))?;
     let empty_paths: &[AbsolutePathBuf] = &[];
     let args = codex_windows_sandbox::create_windows_sandbox_command_args_for_permission_profile(

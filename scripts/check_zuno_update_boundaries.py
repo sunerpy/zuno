@@ -68,6 +68,7 @@ def main() -> int:
         )
     require(daemon, "zuno_blocks_managed_daemon_mutations_before_filesystem_access")
     launch = "codex-rs/app-server-daemon/src/launch.rs"
+    update_loop = "codex-rs/app-server-daemon/src/update_loop.rs"
     for path, signature in [
         (daemon, "pub async fn bootstrap("),
         (daemon, "pub async fn ensure_remote_control_ready("),
@@ -75,19 +76,27 @@ def main() -> int:
         (daemon, "pub async fn set_remote_control("),
         (daemon, "pub async fn run_pid_update_loop("),
         (daemon, "pub async fn update("),
-        # The TUI auto-start and recovery paths start or restart the daemon here;
-        # start_with_features only delegates to the classified variant (below).
-        (launch, "pub async fn start_with_features_classified("),
+        # Every fresh start (TUI auto-start, feature-aware commands) runs here;
+        # the public start entry points only delegate to it (below).
+        (launch, "async fn start_with_saved_features("),
         (launch, "pub async fn restart_with_features("),
+        # The TUI asks the managed updater for a startup check, and `zuno update`
+        # would hand the daemon to the upstream installer after the CLI update.
+        (update_loop, "pub async fn request_background_update_check("),
+        (update_loop, "pub async fn run(self, factory"),
     ]:
         body = function_body(path, signature)
         disabled = body.find("zuno_managed_daemon_disabled()")
         mutation = min(
             (
                 position
+                # Match the call, not its error handling: `.map_err(..)?` and
+                # `.await?` forms must count as mutations too.
                 for token in [
-                    "ensure_supported_platform()?",
-                    "Daemon::from_environment()?",
+                    "ensure_supported_platform()",
+                    "Daemon::from_environment()",
+                    "acquire_operation_lock(",
+                    "run_with_http(",
                     "update_loop::run(",
                     "update_loop::request_manual_update(",
                 ]
@@ -97,15 +106,18 @@ def main() -> int:
         )
         if disabled < 0 or disabled > mutation:
             raise SystemExit(f"{signature} does not fail closed before daemon mutation")
-    start = function_body(launch, "pub async fn start_with_features(")
-    if "start_with_features_classified(" not in start or any(
-        token in start
-        for token in ["ensure_supported_platform()?", "Daemon::from_environment()?"]
-    ):
-        raise SystemExit(
-            "pub async fn start_with_features( must only delegate to the guarded "
-            "start_with_features_classified"
-        )
+    for entry in [
+        "pub async fn start_with_features(",
+        "pub async fn start_with_features_classified(",
+    ]:
+        start = function_body(launch, entry)
+        if "start_with_saved_features(" not in start or any(
+            token in start
+            for token in ["ensure_supported_platform()", "Daemon::from_environment()"]
+        ):
+            raise SystemExit(
+                f"{entry} must only delegate to the guarded start_with_saved_features"
+            )
     # Strict approval mode is upstream's retired "untrusted" policy; a replay must
     # not bring back the rejections Zuno removed from config and App Server startup.
     for path in [

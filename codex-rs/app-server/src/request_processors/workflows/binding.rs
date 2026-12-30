@@ -233,6 +233,9 @@ fn provider_binding(config: &Config) -> Result<JsonValue, String> {
 /// deliberately not a workflow configuration change.
 fn redact_provider_secrets(object: &mut JsonMap<String, JsonValue>) {
     redact_optional_value(object, "experimental_bearer_token");
+    // Auxiliary endpoints may carry access tokens in their query string.
+    redact_optional_value(object, "model_catalog_url");
+    redact_optional_value(object, "usage_url");
     redact_map_values(object, "query_params");
     redact_map_values(object, "http_headers");
     redact_argument_values(object.get_mut("auth"));
@@ -343,10 +346,13 @@ mod tests {
                 timeout_ms: NonZeroU64::new(1_000).expect("non-zero timeout"),
             },
             delivery: GatewayOAuthDelivery::default(),
+            openai_delivery: None,
         })
         .expect("gateway oauth json");
         let mut provider = json!({
             "experimental_bearer_token": "secret",
+            "model_catalog_url": "https://catalog.example/models?token=secret",
+            "usage_url": "https://usage.example/v1/usage?key=secret",
             "query_params": {"token": "secret"},
             "http_headers": {"Authorization": "secret"},
             "auth": {"args": ["--token", "secret"]},
@@ -361,6 +367,8 @@ mod tests {
         let serialized = serde_json::to_string(&provider).expect("json");
         assert!(!serialized.contains("secret"));
         assert_eq!(provider["experimental_bearer_token"], true);
+        assert_eq!(provider["model_catalog_url"], true);
+        assert_eq!(provider["usage_url"], true);
         assert_eq!(provider["auth"]["args"]["redactedCount"], 2);
         assert_eq!(
             provider["gateway_oauth"]["credential_export"]["args"]["redactedCount"],
