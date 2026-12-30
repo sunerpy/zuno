@@ -10,12 +10,12 @@ summary = "User-owned YAML workflows with pluggable graph and dynamic script eng
 zuno_paths = [
   "codex-rs/zuno-workflows",
   "codex-rs/app-server-protocol/src/protocol/v2/workflow.rs",
-  "codex-rs/app-server/src/request_processors/workflows.rs",
   "codex-rs/app-server/src/request_processors/workflows",
   "codex-rs/plugin/src/load_outcome.rs",
   "codex-rs/plugin/src/manifest.rs",
 ]
 shared_upstream_paths = [
+  "codex-rs/plugin-materialization/src/manifest.rs",
   "codex-rs/app-server/src/message_processor.rs",
   "codex-rs/app-server/src/request_serialization.rs",
   "codex-rs/code-mode",
@@ -57,6 +57,8 @@ zuno_paths = [
 shared_upstream_paths = [
   "codex-rs/core/src/agent",
   "codex-rs/core/src/thread_manager.rs",
+  "codex-rs/plugin-materialization/src/manifest.rs",
+  "codex-rs/plugin-materialization/src/agent_plugin_manifest.rs",
 ]
 contracts = [
   "Codex development agents use in-process child threads by default.",

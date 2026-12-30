@@ -125,6 +125,10 @@ url = { workspace = true }
 which = { workspace = true }
 zuno-acp = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+codex-network-proxy = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+
 [target.'cfg(all(target_os = "linux", target_env = "musl", any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
 tikv-jemallocator = { workspace = true }
 # The musl build is the single-file distribution. It compiles `codex-code-mode-host`

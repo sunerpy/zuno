@@ -193,6 +193,10 @@ bazel-argument-comment-lint:
 build-for-release:
     bazel build //codex-rs/cli:release_binaries
 
+# Regenerate the UI extensions manifest and bundled provider references.
+write-ui-extensions-versioning:
+    npm exec --yes --ignore-scripts --package=typescript@5.9.2 -- node tui/tests/fixtures/ui_tree/write-references.cjs
+
 # Build the Zuno product entrypoint for every release platform without changing
 # Codex's upstream release target.
 build-zuno-for-release:

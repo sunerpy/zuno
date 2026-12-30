@@ -20,7 +20,7 @@ Use `/rename <name>` to rename your thread for easy finding later.
 Use `/rename` with no arguments to get a suggested name for the current thread.
 In a local conversation, you can run shell commands by starting your turn with `!` (e.g. `!ls`).
 Start a message with `/` to autocomplete slash commands.
-In the main chat, type `Esc Esc` from an empty, idle composer to browse and edit your past turns.
+In the main chat, press `Esc Esc` from an empty, idle composer to browse and edit your past turns.
 Zuno supports key chords. When you see a keybind with a space like `a b`, it means press and release `a`, then press and release `b`.
 The leader key is {key:global.leader}. Press it to begin common key chords.
 You can submit a turn while Zuno is working to steer its behavior.
@@ -43,6 +43,7 @@ When goals are enabled, use `/goal` to set or inspect the objective for a long-r
 Use `/agents` to open the agent command center.
 Use {key:global.open_agents} to open the agent command center.
 In the agent command center, use {key:agents.archive} to archive the selected thread.
+Want more room for your chat? Turn on **Auto-close Command Center** in `/config` under **Sessions**.
 Use `/subagents` to navigate between this session’s subagents.
 Use `/export` to save your conversation as Markdown.
 When signed in with ChatGPT, use `/usage` to check your account usage and access available usage limit resets.
